@@ -2,7 +2,7 @@
 
 Interactive 3D physics laboratory built with **Three.js** and **inline CSS** for simulating ionizing radiation sources, Lorentz deflection, material interactions, ambient atomic ionization, and radiation-induced high-voltage (HV) spark-gap breakdowns.
 
-**Live Demo:** [https://heavenlivver.github.io/Ionizing-Radiation-Simulator](https://heavenlivver.github.io/Ionizing-Radiation-Simulator)
+[![Launch Simulator](https://img.shields.io/badge/Launch%20Simulator-GitHub%20Pages-0284c7?style=for-the-badge)](https://heavenlivver.github.io/Ionizing-Radiation-Simulator)
 
 ## Features
 
