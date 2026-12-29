@@ -1,0 +1,1349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Ionizing Radiation Simulator</title>
+    <!-- Three.js r128 & OrbitControls -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <style>
+        /* Reset & Base */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        html, body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #050811;
+            color: #f1f5f9;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        /* Fixed Fullscreen WebGL Canvas */
+        #webgl-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            display: block;
+        }
+
+        /* Glassmorphism UI Panels */
+        .ui-panel {
+            position: fixed;
+            z-index: 20;
+            pointer-events: auto;
+            background: rgba(12, 18, 30, 0.88);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            border-radius: 12px;
+            color: #f1f5f9;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+        }
+
+        /* Top Bar */
+        #top-bar {
+            top: 12px;
+            left: 12px;
+            right: 12px;
+            padding: 8px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .brand-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, #0284c7, #4f46e5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 14px;
+            color: #fff;
+            box-shadow: 0 0 12px rgba(56, 189, 248, 0.45);
+        }
+        .brand h1 {
+            font-size: 14px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            color: #ffffff;
+        }
+        .brand p {
+            font-size: 10px;
+            color: #94a3b8;
+        }
+        .rad-tabs {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .rad-btn {
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(71, 85, 105, 0.7);
+            color: #cbd5e1;
+            padding: 5px 11px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .rad-btn:hover {
+            border-color: #38bdf8;
+            color: #fff;
+        }
+        .rad-btn.active {
+            background: rgba(14, 165, 233, 0.25);
+            border-color: #38bdf8;
+            color: #38bdf8;
+            box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+        }
+        .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .action-btn {
+            background: rgba(30, 41, 59, 0.9);
+            border: 1px solid rgba(100, 116, 139, 0.5);
+            color: #e2e8f0;
+            padding: 5px 10px;
+            border-radius: 7px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+        }
+        .action-btn:hover {
+            background: rgba(51, 65, 85, 0.95);
+        }
+
+        /* Left Controls Panel */
+        #left-panel {
+            top: 72px;
+            left: 12px;
+            width: 268px;
+            max-height: calc(100vh - 148px);
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 11px;
+        }
+
+        /* Right Live Telemetry Panel */
+        #right-panel {
+            top: 72px;
+            right: 12px;
+            width: 262px;
+            max-height: calc(100vh - 148px);
+            overflow-y: auto;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        /* Bottom Source & Target Bar */
+        #bottom-bar {
+            bottom: 12px;
+            left: 12px;
+            right: 12px;
+            padding: 8px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            flex-wrap: wrap;
+        }
+
+        /* Section Titles */
+        .section-title {
+            font-size: 10px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.7px;
+            color: #38bdf8;
+            border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+            padding-bottom: 4px;
+            margin-bottom: 2px;
+        }
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+        .label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+            color: #cbd5e1;
+        }
+        .mono-val {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-weight: 700;
+            color: #7dd3fc;
+        }
+
+        /* Inputs */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 5px;
+            background: #1e293b;
+            border-radius: 4px;
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: #38bdf8;
+            border: 2px solid #0f172a;
+            box-shadow: 0 0 6px rgba(56, 189, 248, 0.8);
+        }
+        select {
+            width: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            border: 1px solid rgba(71, 85, 105, 0.75);
+            color: #f1f5f9;
+            padding: 5px 8px;
+            border-radius: 7px;
+            font-size: 11px;
+            outline: none;
+            cursor: pointer;
+        }
+        select:focus {
+            border-color: #38bdf8;
+        }
+        .toggle-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+        .toggle-row input[type="checkbox"] {
+            width: 15px;
+            height: 15px;
+            accent-color: #8b5cf6;
+            cursor: pointer;
+        }
+
+        /* Telemetry Cards */
+        .stat-card {
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(51, 65, 85, 0.8);
+            border-radius: 8px;
+            padding: 8px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+        }
+        .stat-label {
+            color: #94a3b8;
+        }
+        .stat-value {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-weight: 600;
+            color: #f8fafc;
+        }
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            background: #1e293b;
+            border-radius: 99px;
+            overflow: hidden;
+            margin-top: 2px;
+        }
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #10b981, #38bdf8);
+            transition: width 0.2s ease;
+        }
+        .badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 99px;
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+        .badge-safe { background: rgba(51, 65, 85, 0.8); color: #cbd5e1; }
+        .badge-arc { background: rgba(168, 85, 247, 0.3); color: #e9d5ff; border: 1px solid #c084fc; }
+        .badge-spont { background: rgba(244, 63, 94, 0.3); color: #fecdd3; border: 1px solid #fb7185; }
+
+        .hv-subpanel {
+            padding-left: 8px;
+            border-left: 2px solid rgba(167, 139, 250, 0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .hidden { display: none !important; }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(56, 189, 248, 0.3); border-radius: 99px; }
+
+        /* Responsive adjustments */
+        @media (max-width: 900px) {
+            #left-panel { width: 220px; }
+            #right-panel { width: 220px; }
+        }
+        @media (max-width: 680px) {
+            #left-panel { top: auto; bottom: 56px; left: 8px; width: calc(50vw - 12px); max-height: 36vh; }
+            #right-panel { top: auto; bottom: 56px; right: 8px; width: calc(50vw - 12px); max-height: 36vh; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Fixed 3D WebGL Canvas -->
+    <canvas id="webgl-canvas"></canvas>
+
+    <!-- TOP BAR -->
+    <header id="top-bar" class="ui-panel">
+        <div class="brand">
+            <div class="brand-icon">☢</div>
+            <div>
+                <h1>3D Ionizing Radiation Simulator</h1>
+                <p>Lorentz Force • Beer-Lambert • Atomic Ionization • Paschen Breakdown</p>
+            </div>
+        </div>
+        <div class="rad-tabs" id="rad-tabs">
+            <button class="rad-btn active" data-rad="alpha">α Alpha (+2e)</button>
+            <button class="rad-btn" data-rad="beta">β⁻ Beta (-1e)</button>
+            <button class="rad-btn" data-rad="gamma">γ Gamma</button>
+            <button class="rad-btn" data-rad="neutron">n Neutron</button>
+            <button class="rad-btn" data-rad="xray">X-Ray</button>
+        </div>
+        <div class="top-actions">
+            <button class="action-btn" id="btn-pause">⏸ Pause</button>
+            <button class="action-btn" id="btn-reset">↺ Reset</button>
+        </div>
+    </header>
+
+    <!-- LEFT PANEL: CONTROLS -->
+    <aside id="left-panel" class="ui-panel">
+        <div class="section-title">Beam & Source Parameters</div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>Beam Energy</span>
+                <span class="mono-val" id="val-energy">5.5 MeV</span>
+            </div>
+            <input type="range" id="slider-energy" min="1" max="10" step="0.1" value="5.5">
+        </div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>Emission Rate</span>
+                <span class="mono-val" id="val-rate">8 p/s</span>
+            </div>
+            <input type="range" id="slider-rate" min="1" max="20" step="1" value="8">
+        </div>
+
+        <div class="section-title">Electromagnetic Fields</div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>Electric Field (E<sub>y</sub>)</span>
+                <span class="mono-val" style="color:#fb923c" id="val-efield">0.0 kV/m</span>
+            </div>
+            <input type="range" id="slider-efield" min="-50" max="50" step="1" value="0">
+        </div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>Magnetic Field (B<sub>y</sub>)</span>
+                <span class="mono-val" style="color:#a78bfa" id="val-bfield">0.0 T</span>
+            </div>
+            <input type="range" id="slider-bfield" min="-5" max="5" step="0.1" value="0">
+        </div>
+        <button class="action-btn" id="btn-zero-eb" style="width:100%;">Zero E & B Fields</button>
+
+        <div class="section-title">Shielding (Beer-Lambert)</div>
+        <div class="control-group">
+            <select id="select-shield">
+                <option value="none">None (Vacuum/Air)</option>
+                <option value="paper" selected>Paper / Skin</option>
+                <option value="aluminum">Aluminum (Al, Z=13)</option>
+                <option value="lead">Lead (Pb, Z=82)</option>
+                <option value="concrete">Concrete</option>
+                <option value="water">Water / Polyethylene</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <div class="label-row">
+                <span>Thickness (x)</span>
+                <span class="mono-val" style="color:#34d399" id="val-thickness">1.0 cm</span>
+            </div>
+            <input type="range" id="slider-thickness" min="0.1" max="20" step="0.1" value="1.0">
+        </div>
+
+        <div class="section-title">Interaction Target (Non-Shield)</div>
+        <div class="control-group">
+            <select id="select-target">
+                <option value="shield" selected>Use Shielding Mode</option>
+                <option value="air">Air / Gas (Ionization Only)</option>
+                <option value="gold">Gold Foil (Rutherford Scattering)</option>
+                <option value="silicon">Silicon PIN Diode (Induced nA)</option>
+                <option value="scint">ZnS(Ag) / NaI Scintillator</option>
+                <option value="cherenkov">Water / Tissue (Cherenkov Cone)</option>
+            </select>
+        </div>
+
+        <div class="section-title">HV Spark-Gap (Paschen's Law)</div>
+        <label class="toggle-row">
+            <span>Enable HV Electrodes</span>
+            <input type="checkbox" id="toggle-hv">
+        </label>
+        <div id="hv-controls" class="hv-subpanel hidden">
+            <div class="control-group">
+                <div class="label-row">
+                    <span>Applied Voltage (V)</span>
+                    <span class="mono-val" style="color:#c084fc" id="val-hv-v">24.0 kV</span>
+                </div>
+                <input type="range" id="slider-hv-v" min="0" max="50" step="0.5" value="24">
+            </div>
+            <div class="control-group">
+                <div class="label-row">
+                    <span>Gap Distance (d)</span>
+                    <span class="mono-val" style="color:#c084fc" id="val-hv-d">1.0 cm</span>
+                </div>
+                <input type="range" id="slider-hv-d" min="0.5" max="5.0" step="0.1" value="1.0">
+            </div>
+            <div class="control-group">
+                <div class="label-row">
+                    <span>Source Distance (r)</span>
+                    <span class="mono-val" style="color:#22d3ee" id="val-hv-r">3.5 cm</span>
+                </div>
+                <input type="range" id="slider-hv-r" min="1.0" max="15.0" step="0.5" value="3.5">
+            </div>
+        </div>
+    </aside>
+
+    <!-- RIGHT PANEL: LIVE PHYSICS TELEMETRY -->
+    <aside id="right-panel" class="ui-panel">
+        <div class="section-title">Detector & Attenuation</div>
+        <div class="stat-card">
+            <div class="stat-row">
+                <span class="stat-label">Transmission (I / I₀)</span>
+                <span class="stat-value" style="color:#34d399" id="tel-trans">0.0%</span>
+            </div>
+            <div class="progress-track"><div class="progress-fill" id="bar-trans" style="width:0%"></div></div>
+            <div class="stat-row" style="margin-top:4px;">
+                <span class="stat-label">Linear Coeff. (μ)</span>
+                <span class="stat-value" id="tel-mu">0.00 cm⁻¹</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Detector Count</span>
+                <span class="stat-value" id="tel-hits">0 hits (<span id="tel-cps">0</span> CPS)</span>
+            </div>
+        </div>
+
+        <div class="section-title">Lorentz Force (Right-Hand Rule)</div>
+        <div class="stat-card">
+            <div class="stat-row">
+                <span class="stat-label">Equation</span>
+                <span class="stat-value" style="color:#fbbf24">F = q(E + v × B)</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Charge / Mass</span>
+                <span class="stat-value" id="tel-qm">+2e / 4.00 u</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Deflection Status</span>
+                <span class="stat-value" id="tel-lorentz">Neutral / Off</span>
+            </div>
+            <div style="font-size:10px; color:#94a3b8; margin-top:2px;">
+                Beam: <strong style="color:#f87171">+X</strong> | B-Field: <strong style="color:#818cf8">+Y/-Y</strong> | Force: <strong style="color:#34d399">±Z</strong>
+            </div>
+        </div>
+
+        <div class="section-title">Atomic Ionization (Air)</div>
+        <div class="stat-card">
+            <div class="stat-row">
+                <span class="stat-label">Stopping Power (dE/dx)</span>
+                <span class="stat-value" style="color:#fbbf24" id="tel-dedx">2.00 MeV/cm</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Specific Ionization</span>
+                <span class="stat-value" style="color:#22d3ee" id="tel-ipcm">58,823 ip/cm</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Mean Energy / Ion Pair</span>
+                <span class="stat-value">W = 34 eV/ip</span>
+            </div>
+        </div>
+
+        <div class="section-title">Interaction Target Readout</div>
+        <div class="stat-card">
+            <div class="stat-row">
+                <span class="stat-label">Active Mode</span>
+                <span class="stat-value" id="tel-target-mode">Shielding</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">Signal / Effect</span>
+                <span class="stat-value" style="color:#38bdf8" id="tel-target-signal">—</span>
+            </div>
+        </div>
+
+        <div class="section-title">HV Spark-Gap (Paschen)</div>
+        <div class="stat-card" id="hv-telemetry-card">
+            <div class="stat-row" style="align-items:center;">
+                <span class="stat-label">Arc Status</span>
+                <span class="badge badge-safe" id="tel-hv-badge">DISABLED</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">E-Field (V/d)</span>
+                <span class="stat-value" id="tel-hv-efield">0.0 kV/cm</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">V<sub>bd</sub> (Base Dry Air)</span>
+                <span class="stat-value" id="tel-hv-vbase">0.0 kV</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">V<sub>bd</sub> (Rad. Lowered)</span>
+                <span class="stat-value" style="color:#e879f9" id="tel-hv-veff">0.0 kV</span>
+            </div>
+        </div>
+    </aside>
+
+    <!-- BOTTOM BAR -->
+    <footer id="bottom-bar" class="ui-panel">
+        <div style="display:flex; align-items:center; gap:10px;">
+            <span class="badge" style="background:rgba(14,165,233,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.4);" id="bot-apparatus">Americium-241 Disc</span>
+            <span style="font-size:11px; color:#cbd5e1;" id="bot-desc">Alpha particle (He-4 nucleus, +2e). Heavy, highly ionizing, stopped by paper.</span>
+        </div>
+        <div style="font-size:10px; color:#94a3b8;">
+            🖱 Drag to Orbit • Scroll to Zoom • Right-click to Pan
+        </div>
+    </footer>
+
+    <script>
+        /* =========================================================
+           1. RADIATION DATABASE & SIMULATION STATE
+           ========================================================= */
+        const RAD_DATA = {
+            alpha: {
+                id: 'alpha', name: 'Alpha (α)', color: 0xf59e0b, hex: '#f59e0b',
+                charge: 2, mass: 4.0, qmLabel: '+2e / 4.00 u', speed: 0.11, radius: 0.2,
+                energyUnit: 'MeV', minE: 3.0, maxE: 10.0, defE: 5.5,
+                apparatus: 'Americium-241 Disc',
+                desc: 'He-4 nucleus (+2e). High ionization density; stopped completely by paper or outer skin.'
+            },
+            beta: {
+                id: 'beta', name: 'Beta (β⁻)', color: 0x38bdf8, hex: '#38bdf8',
+                charge: -1, mass: 0.08, qmLabel: '-1e / 0.00055 u', speed: 0.24, radius: 0.11,
+                energyUnit: 'MeV', minE: 0.2, maxE: 5.0, defE: 1.8,
+                apparatus: 'Strontium-90 Emitter',
+                desc: 'High-speed electron (-1e). Deflects strongly in E/B fields; penetrates paper, stopped by Aluminum.'
+            },
+            gamma: {
+                id: 'gamma', name: 'Gamma (γ)', color: 0x10b981, hex: '#10b981',
+                charge: 0, mass: 0, qmLabel: '0 / 0 (Photon)', speed: 0.30, radius: 0.12,
+                energyUnit: 'MeV', minE: 0.1, maxE: 5.0, defE: 1.3,
+                apparatus: 'Cobalt-60 Lead Cask',
+                desc: 'High-energy nuclear photon (neutral). Unaffected by E/B fields; attenuated exponentially by Lead.'
+            },
+            neutron: {
+                id: 'neutron', name: 'Neutron (n)', color: 0xa78bfa, hex: '#a78bfa',
+                charge: 0, mass: 1.0, qmLabel: '0 / 1.01 u', speed: 0.18, radius: 0.16,
+                energyUnit: 'MeV', minE: 0.1, maxE: 14.0, defE: 2.5,
+                apparatus: 'Cf-252 Moderator Box',
+                desc: 'Neutral nucleon. Passes through Lead; slowed and absorbed by hydrogen-rich Water/PE or Concrete.'
+            },
+            xray: {
+                id: 'xray', name: 'X-Ray', color: 0x22d3ee, hex: '#22d3ee',
+                charge: 0, mass: 0, qmLabel: '0 / 0 (Photon)', speed: 0.30, radius: 0.11,
+                energyUnit: 'keV', minE: 20, maxE: 150, defE: 80,
+                apparatus: 'Coolidge Vacuum Tube',
+                desc: 'Bremsstrahlung photon produced by electrons hitting a tungsten anode. Blocked by Lead.'
+            }
+        };
+
+        const SHIELD_COLORS = {
+            none: 0x000000,
+            paper: 0xe2e8f0,
+            aluminum: 0x94a3b8,
+            lead: 0x475569,
+            concrete: 0x78716c,
+            water: 0x0ea5e9
+        };
+
+        const state = {
+            rad: 'alpha',
+            energy: 5.5,
+            rate: 8,
+            eField: 0,
+            bField: 0,
+            shield: 'paper',
+            thickness: 1.0,
+            target: 'shield',
+            hvEnabled: false,
+            hvVoltage: 24.0,
+            hvGapCm: 1.0,
+            hvDistCm: 3.5,
+            paused: false,
+            totalHits: 0,
+            hitTimes: [],
+            siCurrentNa: 0,
+            scintGlow: 0
+        };
+
+        /* =========================================================
+           2. THREE.JS SCENE, CAMERA, RENDERER & CONTROLS
+           ========================================================= */
+        const canvas = document.getElementById('webgl-canvas');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x050811);
+        scene.fog = new THREE.FogExp2(0x050811, 0.028);
+
+        const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 6.2, 16.5);
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.target.set(0, 1.5, 0);
+
+        // Lighting
+        scene.add(new THREE.AmbientLight(0x94a3b8, 0.65));
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+        dirLight.position.set(8, 14, 10);
+        scene.add(dirLight);
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
+        rimLight.position.set(-10, 5, -8);
+        scene.add(rimLight);
+
+        // Lab Floor Grid
+        const grid = new THREE.GridHelper(28, 28, 0x1e293b, 0x0f172a);
+        grid.position.y = -2.2;
+        scene.add(grid);
+
+        const BEAM_Y = 1.5;
+        const SOURCE_X = -8.5;
+        const FIELD_X = -2.0;
+        const SHIELD_X = 3.2;
+        const DET_X = 8.4;
+
+        // Beam axis dashed guide
+        const axisGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(SOURCE_X, BEAM_Y, 0),
+            new THREE.Vector3(DET_X, BEAM_Y, 0)
+        ]);
+        const axisLine = new THREE.Line(axisGeo, new THREE.LineDashedMaterial({ color: 0x334155, dashSize: 0.35, gapSize: 0.2 }));
+        axisLine.computeLineDistances();
+        scene.add(axisLine);
+
+        // Floating 3D Text Sprite Helper
+        function makeLabel(text, color) {
+            const c = document.createElement('canvas');
+            c.width = 256; c.height = 64;
+            const ctx = c.getContext('2d');
+            ctx.font = 'bold 26px system-ui, sans-serif';
+            ctx.fillStyle = color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(text, 128, 32);
+            const tex = new THREE.CanvasTexture(c);
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+            sp.scale.set(2.5, 0.62, 1);
+            return sp;
+        }
+
+        // 3D Coordinate Axes Triad (+X, +Y, +Z)
+        const triad = new THREE.Group();
+        triad.position.set(-9.5, -1.6, 3.8);
+        triad.add(new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 2.0, 0xf87171, 0.35, 0.2));
+        triad.add(new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(), 2.0, 0x818cf8, 0.35, 0.2));
+        triad.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 2.0, 0x34d399, 0.35, 0.2));
+        const lx = makeLabel('+X Beam', '#f87171'); lx.position.set(2.8, 0, 0);
+        const ly = makeLabel('+Y B-Field', '#818cf8'); ly.position.set(0, 2.4, 0);
+        const lz = makeLabel('+Z Deflect', '#34d399'); lz.position.set(0, 0, 2.5);
+        triad.add(lx, ly, lz);
+        scene.add(triad);
+
+        /* =========================================================
+           3. 3D SOURCE APPARATUSES (5 DISTINCT MODELS)
+           ========================================================= */
+        const sourceRoot = new THREE.Group();
+        sourceRoot.position.set(SOURCE_X, BEAM_Y, 0);
+        scene.add(sourceRoot);
+
+        const sourceMeshes = {};
+        function buildSources() {
+            // Alpha: Americium-241 Disc
+            const gAlpha = new THREE.Group();
+            const disc = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.9, 0.9, 0.3, 24),
+                new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.85, roughness: 0.25 })
+            );
+            disc.rotation.z = Math.PI / 2;
+            const core = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.42, 0.42, 0.34, 24),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xd97706, emissiveIntensity: 0.7 })
+            );
+            core.rotation.z = Math.PI / 2;
+            gAlpha.add(disc, core);
+            sourceMeshes.alpha = gAlpha;
+
+            // Beta: Strontium-90 Emitter
+            const gBeta = new THREE.Group();
+            const barrel = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.45, 0.65, 1.5, 20),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.7, roughness: 0.3 })
+            );
+            barrel.rotation.z = Math.PI / 2;
+            const tip = new THREE.Mesh(
+                new THREE.ConeGeometry(0.45, 0.55, 20),
+                new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 })
+            );
+            tip.rotation.z = -Math.PI / 2;
+            tip.position.x = 0.95;
+            gBeta.add(barrel, tip);
+            sourceMeshes.beta = gBeta;
+
+            // Gamma: Cobalt-60 Lead Cask
+            const gGamma = new THREE.Group();
+            const cask = new THREE.Mesh(
+                new THREE.BoxGeometry(1.6, 1.8, 1.8),
+                new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.5 })
+            );
+            const port = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.32, 0.32, 0.4, 16),
+                new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x059669, emissiveIntensity: 0.8 })
+            );
+            port.rotation.z = Math.PI / 2;
+            port.position.x = 0.85;
+            gGamma.add(cask, port);
+            sourceMeshes.gamma = gGamma;
+
+            // Neutron: Cf-252 Moderator Box
+            const gNeutron = new THREE.Group();
+            const box = new THREE.Mesh(
+                new THREE.BoxGeometry(1.7, 1.7, 1.7),
+                new THREE.MeshStandardMaterial({ color: 0x4c1d95, transparent: true, opacity: 0.75, roughness: 0.3 })
+            );
+            const inner = new THREE.Mesh(
+                new THREE.SphereGeometry(0.48, 20, 20),
+                new THREE.MeshStandardMaterial({ color: 0xa78bfa, emissive: 0x7c3aed, emissiveIntensity: 0.9 })
+            );
+            gNeutron.add(box, inner);
+            sourceMeshes.neutron = gNeutron;
+
+            // X-Ray: Coolidge Vacuum Tube
+            const gXray = new THREE.Group();
+            const glass = new THREE.Mesh(
+                new THREE.SphereGeometry(0.85, 24, 24),
+                new THREE.MeshStandardMaterial({ color: 0x0891b2, transparent: true, opacity: 0.4, roughness: 0.1, metalness: 0.1 })
+            );
+            const anode = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.2, 0.2, 1.0, 12),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.9, roughness: 0.2 })
+            );
+            anode.rotation.z = Math.PI / 4;
+            gXray.add(glass, anode);
+            sourceMeshes.xray = gXray;
+
+            Object.values(sourceMeshes).forEach(m => sourceRoot.add(m));
+        }
+        buildSources();
+
+        function updateSourceVisual() {
+            Object.entries(sourceMeshes).forEach(([k, m]) => m.visible = (k === state.rad));
+        }
+
+        /* =========================================================
+           4. E-FIELD, B-FIELD ARROWS & LORENTZ FORCE VECTOR
+           ========================================================= */
+        const eFieldGroup = new THREE.Group();
+        eFieldGroup.position.set(FIELD_X, BEAM_Y, 0);
+        scene.add(eFieldGroup);
+        const eArrows = [];
+        for (let x = -1.8; x <= 1.8; x += 1.8) {
+            for (let z = -1.0; z <= 1.0; z += 2.0) {
+                const a = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, -1.8, z), 3.6, 0xfb923c, 0.45, 0.28);
+                eArrows.push(a);
+                eFieldGroup.add(a);
+            }
+        }
+        eFieldGroup.visible = false;
+
+        // Magnetic Field (B) strictly aligned along +Y / -Y
+        const bFieldGroup = new THREE.Group();
+        bFieldGroup.position.set(FIELD_X, BEAM_Y, 0);
+        scene.add(bFieldGroup);
+        const bArrows = [];
+        for (let x = -1.8; x <= 1.8; x += 1.8) {
+            for (let z = -1.1; z <= 1.1; z += 2.2) {
+                const a = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, -1.9, z), 3.8, 0x818cf8, 0.48, 0.3);
+                a.line.material.transparent = true;
+                a.cone.material.transparent = true;
+                bArrows.push(a);
+                bFieldGroup.add(a);
+            }
+        }
+        bFieldGroup.visible = false;
+
+        // Live Yellow Lorentz Force Vector
+        const forceArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(FIELD_X, BEAM_Y, 0), 2.2, 0xfbbf24, 0.42, 0.26);
+        forceArrow.visible = false;
+        scene.add(forceArrow);
+
+        /* =========================================================
+           5. SHIELDING SLAB, DETECTOR & CHERENKOV CONE
+           ========================================================= */
+        const shieldMat = new THREE.MeshStandardMaterial({
+            color: SHIELD_COLORS.paper, transparent: true, opacity: 0.72, roughness: 0.35, metalness: 0.2
+        });
+        const shieldMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 4.6, 4.6), shieldMat);
+        shieldMesh.position.set(SHIELD_X, BEAM_Y, 0);
+        scene.add(shieldMesh);
+
+        // Cherenkov Radiation Cone (Water/Tissue + high-energy Beta)
+        const cherenkovCone = new THREE.Mesh(
+            new THREE.ConeGeometry(1.4, 3.6, 24, 1, true),
+            new THREE.MeshBasicMaterial({ color: 0x0ea5e9, transparent: true, opacity: 0.32, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false })
+        );
+        cherenkovCone.rotation.z = Math.PI / 2;
+        cherenkovCone.position.set(SHIELD_X + 1.8, BEAM_Y, 0);
+        cherenkovCone.visible = false;
+        scene.add(cherenkovCone);
+
+        // Scintillation Detector
+        const detGroup = new THREE.Group();
+        detGroup.position.set(DET_X, BEAM_Y, 0);
+        const detBody = new THREE.Mesh(
+            new THREE.BoxGeometry(1.0, 4.2, 4.2),
+            new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 })
+        );
+        const detScreenMat = new THREE.MeshStandardMaterial({ color: 0x10b981, emissive: 0x10b981, emissiveIntensity: 0.25 });
+        const detScreen = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.6, 3.6), detScreenMat);
+        detScreen.position.x = -0.51;
+        detGroup.add(detBody, detScreen);
+        scene.add(detGroup);
+
+        /* =========================================================
+           6. AMBIENT 3D GAS ATOMS (IONIZATION) & SPARKS
+           ========================================================= */
+        const gasAtoms = [];
+        const nucGeo = new THREE.SphereGeometry(0.08, 8, 8);
+        const shellGeo = new THREE.TorusGeometry(0.24, 0.015, 6, 16);
+        for (let i = 0; i < 36; i++) {
+            const g = new THREE.Group();
+            const nMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32 });
+            const sMat = new THREE.MeshBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.25 });
+            const n = new THREE.Mesh(nucGeo, nMat);
+            const s = new THREE.Mesh(shellGeo, sMat);
+            s.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+            g.add(n, s);
+            g.position.set(-7.0 + Math.random() * 14.0, BEAM_Y + (Math.random() - 0.5) * 3.4, (Math.random() - 0.5) * 3.4);
+            scene.add(g);
+            gasAtoms.push({ g, nMat, sMat, excited: 0 });
+        }
+
+        const ionSparks = [];
+        const sparkGeo = new THREE.SphereGeometry(0.06, 6, 6);
+        function spawnSpark(pos) {
+            if (ionSparks.length > 45) return;
+            const m = new THREE.Mesh(sparkGeo, new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 1.0 }));
+            m.position.copy(pos);
+            scene.add(m);
+            ionSparks.push({ m, vx: (Math.random()-0.5)*0.15, vy: (Math.random()-0.5)*0.15, vz: (Math.random()-0.5)*0.15, life: 1.0 });
+        }
+
+        /* =========================================================
+           7. PASCHEN'S LAW HV SPARK-GAP ELECTRODES & ARC
+           ========================================================= */
+        const hvGroup = new THREE.Group();
+        hvGroup.position.set(FIELD_X + 0.6, BEAM_Y, 2.7);
+        const brassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.9, roughness: 0.2 });
+        const hvTop = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 20), brassMat);
+        const hvBot = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 20), brassMat);
+        const rodTop = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.8, 12), brassMat);
+        const rodBot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.8, 12), brassMat);
+        rodTop.position.y = 1.2; rodBot.position.y = -1.2;
+        hvTop.add(rodTop); hvBot.add(rodBot);
+        hvGroup.add(hvTop, hvBot);
+
+        const arcPts = Array.from({ length: 15 }, () => new THREE.Vector3());
+        const arcGeo = new THREE.BufferGeometry().setFromPoints(arcPts);
+        const arcLine = new THREE.Line(arcGeo, new THREE.LineBasicMaterial({ color: 0x67e8f9, transparent: true, opacity: 0.95 }));
+        arcLine.visible = false;
+        hvGroup.add(arcLine);
+
+        const arcLight = new THREE.PointLight(0x67e8f9, 0, 12);
+        hvGroup.add(arcLight);
+        hvGroup.visible = false;
+        scene.add(hvGroup);
+
+        /* =========================================================
+           8. PHYSICS ENGINE
+           ========================================================= */
+        function computePhysics() {
+            const r = state.rad, m = state.shield, E = state.energy, x = state.thickness;
+
+            // Stopping Power (dE/dx in MeV/cm in Air) & Specific Ionization (W = 34 eV/ip)
+            let dedx = 0.002;
+            if (r === 'alpha') dedx = Math.min(2.8, 4.5 / Math.sqrt(E));
+            else if (r === 'beta') dedx = Math.max(0.0018, 0.006 / Math.pow(E, 0.6));
+            else if (r === 'neutron') dedx = 0.025 / Math.sqrt(E);
+            else if (r === 'gamma') dedx = 0.0012;
+            else if (r === 'xray') dedx = 0.0035;
+            const ipPerCm = Math.round((dedx * 1e6) / 34);
+
+            // Paschen's Law Breakdown Voltage (1 atm dry air, p = 760 Torr)
+            const p = 760, d = state.hvGapCm;
+            const denom = Math.max(0.5, Math.log(11.25 * p * d) - 1.5);
+            const vBdBase = Math.max(4.5, ((273.8 * p * d) / denom) / 1000);
+            const radW = r === 'alpha' ? 1.0 : (r === 'beta' ? 0.68 : (r === 'neutron' ? 0.42 : 0.25));
+            const ionSeed = 1 + (radW * (state.rate / 8) * 18) / (state.hvDistCm * state.hvDistCm);
+            const deltaRad = Math.min(0.45, 0.085 * Math.log(ionSeed));
+            const vBdEff = vBdBase * (1 - deltaRad);
+
+            // Beer-Lambert Transmission
+            let mu = 0, trans = 1;
+            if (state.target === 'shield' && m !== 'none') {
+                if (r === 'alpha') {
+                    mu = 180;
+                    trans = x >= 0.05 ? 0 : Math.max(0, 1 - x / 0.05);
+                } else if (r === 'beta') {
+                    const base = { paper: 0.22, aluminum: 1.8, lead: 4.5, concrete: 1.2, water: 0.8 };
+                    mu = base[m] / Math.pow(Math.max(0.2, E), 0.65);
+                    trans = Math.exp(-mu * x);
+                } else if (r === 'gamma') {
+                    const base = { paper: 0.03, aluminum: 0.16, lead: 0.68, concrete: 0.15, water: 0.06 };
+                    mu = base[m] / Math.pow(Math.max(0.2, E), 0.45);
+                    trans = Math.exp(-mu * x);
+                } else if (r === 'xray') {
+                    const base = { paper: 0.06, aluminum: 0.55, lead: 3.2, concrete: 0.45, water: 0.18 };
+                    mu = base[m] / Math.pow(E / 80, 1.3);
+                    trans = Math.exp(-mu * x);
+                } else if (r === 'neutron') {
+                    const base = { paper: 0.04, aluminum: 0.05, lead: 0.06, concrete: 0.22, water: 0.35 };
+                    mu = base[m] / Math.pow(Math.max(0.2, E), 0.25);
+                    trans = Math.exp(-mu * x);
+                }
+            }
+
+            return {
+                mu,
+                trans: Math.max(0, Math.min(1, trans)),
+                dedx,
+                ipPerCm,
+                hv: {
+                    eFieldKvCm: state.hvVoltage / d,
+                    vBdBase,
+                    vBdEff,
+                    spontaneous: state.hvVoltage >= vBdBase,
+                    radTriggered: state.hvVoltage >= vBdEff && state.hvVoltage < vBdBase
+                }
+            };
+        }
+
+        function updateShieldVisual() {
+            if (state.target === 'air' || (state.target === 'shield' && state.shield === 'none')) {
+                shieldMesh.visible = false;
+                return;
+            }
+            shieldMesh.visible = true;
+            if (state.target === 'gold') {
+                shieldMat.color.setHex(0xfbbf24); shieldMat.opacity = 0.78; shieldMat.metalness = 0.95;
+                shieldMesh.scale.set(0.08, 1, 1);
+            } else if (state.target === 'silicon') {
+                shieldMat.color.setHex(0x2563eb); shieldMat.opacity = 0.7; shieldMat.metalness = 0.6;
+                shieldMesh.scale.set(0.25, 1, 1);
+            } else if (state.target === 'scint') {
+                shieldMat.color.setHex(0x10b981); shieldMat.opacity = 0.52; shieldMat.metalness = 0.1;
+                shieldMesh.scale.set(0.55, 1, 1);
+            } else if (state.target === 'cherenkov') {
+                shieldMat.color.setHex(0x0ea5e9); shieldMat.opacity = 0.38; shieldMat.metalness = 0.05;
+                shieldMesh.scale.set(1.8, 1, 1);
+            } else {
+                shieldMat.color.setHex(SHIELD_COLORS[state.shield] || 0x94a3b8);
+                shieldMat.opacity = 0.65; shieldMat.metalness = state.shield === 'lead' || state.shield === 'aluminum' ? 0.75 : 0.15;
+                shieldMesh.scale.set(Math.min(2.2, Math.max(0.12, state.thickness * 0.11)), 1, 1);
+            }
+        }
+
+        function updateUI() {
+            const info = RAD_DATA[state.rad];
+            const phys = computePhysics();
+
+            document.getElementById('val-energy').textContent = `${state.energy.toFixed(state.rad === 'xray' ? 0 : 1)} ${info.energyUnit}`;
+            document.getElementById('val-rate').textContent = `${state.rate} p/s`;
+            document.getElementById('val-efield').textContent = `${state.eField.toFixed(1)} kV/m`;
+            document.getElementById('val-bfield').textContent = `${state.bField.toFixed(1)} T`;
+            document.getElementById('val-thickness').textContent = `${state.thickness.toFixed(1)} cm`;
+
+            document.getElementById('tel-trans').textContent = `${(phys.trans * 100).toFixed(1)}%`;
+            document.getElementById('bar-trans').style.width = `${phys.trans * 100}%`;
+            document.getElementById('tel-mu').textContent = `${phys.mu.toFixed(2)} cm⁻¹`;
+            document.getElementById('tel-qm').textContent = info.qmLabel;
+            document.getElementById('tel-dedx').textContent = `${phys.dedx.toFixed(4)} MeV/cm`;
+            document.getElementById('tel-ipcm').textContent = `${phys.ipPerCm.toLocaleString()} ip/cm`;
+
+            document.getElementById('bot-apparatus').textContent = info.apparatus;
+            document.getElementById('bot-desc').textContent = info.desc;
+
+            // E/B Field Visuals & Lorentz Force Arrow
+            eFieldGroup.visible = Math.abs(state.eField) > 0.1;
+            if (eFieldGroup.visible) {
+                const eDir = new THREE.Vector3(0, state.eField > 0 ? 1 : -1, 0);
+                eArrows.forEach(a => a.setDirection(eDir));
+            }
+            bFieldGroup.visible = Math.abs(state.bField) > 0.05;
+            if (bFieldGroup.visible) {
+                const bSign = state.bField > 0 ? 1 : -1;
+                const op = Math.min(1, Math.max(0.28, Math.abs(state.bField) / 5));
+                bArrows.forEach(a => {
+                    a.position.y = bSign > 0 ? -1.9 : 1.9;
+                    a.setDirection(new THREE.Vector3(0, bSign, 0));
+                    a.line.material.opacity = op;
+                    a.cone.material.opacity = op;
+                });
+            }
+
+            const lEl = document.getElementById('tel-lorentz');
+            if (!eFieldGroup.visible && !bFieldGroup.visible) {
+                lEl.textContent = 'Fields Off';
+                forceArrow.visible = false;
+            } else if (info.charge === 0) {
+                lEl.textContent = 'Neutral (No Force)';
+                forceArrow.visible = false;
+            } else {
+                lEl.textContent = info.charge > 0 ? 'Deflecting (+q)' : 'Deflecting (-q)';
+                const fy = info.charge * state.eField * 0.05;
+                const fz = info.charge * state.bField * 0.45;
+                const fVec = new THREE.Vector3(0, fy, fz);
+                if (fVec.lengthSq() > 0.001) {
+                    forceArrow.setDirection(fVec.clone().normalize());
+                    forceArrow.setLength(Math.min(2.8, Math.max(0.9, fVec.length())));
+                    forceArrow.visible = true;
+                } else {
+                    forceArrow.visible = false;
+                }
+            }
+
+            // Cherenkov cone visibility
+            cherenkovCone.visible = (state.target === 'cherenkov' && state.rad === 'beta' && state.energy >= 0.3);
+
+            // HV Spark-Gap UI
+            hvGroup.visible = state.hvEnabled;
+            document.getElementById('hv-controls').classList.toggle('hidden', !state.hvEnabled);
+            const badge = document.getElementById('tel-hv-badge');
+            if (!state.hvEnabled) {
+                badge.textContent = 'DISABLED';
+                badge.className = 'badge badge-safe';
+            } else {
+                const halfGap = state.hvGapCm * 0.45 + 0.42;
+                hvTop.position.y = halfGap;
+                hvBot.position.y = -halfGap;
+                document.getElementById('val-hv-v').textContent = `${state.hvVoltage.toFixed(1)} kV`;
+                document.getElementById('val-hv-d').textContent = `${state.hvGapCm.toFixed(1)} cm`;
+                document.getElementById('val-hv-r').textContent = `${state.hvDistCm.toFixed(1)} cm`;
+                document.getElementById('tel-hv-efield').textContent = `${phys.hv.eFieldKvCm.toFixed(1)} kV/cm`;
+                document.getElementById('tel-hv-vbase').textContent = `${phys.hv.vBdBase.toFixed(1)} kV`;
+                document.getElementById('tel-hv-veff').textContent = `${phys.hv.vBdEff.toFixed(1)} kV`;
+
+                if (phys.hv.spontaneous) {
+                    badge.textContent = 'SPONTANEOUS ARC';
+                    badge.className = 'badge badge-spont';
+                } else if (phys.hv.radTriggered) {
+                    badge.textContent = 'RAD-TRIGGERED ARC!';
+                    badge.className = 'badge badge-arc';
+                } else {
+                    badge.textContent = 'NO ARC';
+                    badge.className = 'badge badge-safe';
+                }
+            }
+
+            updateSourceVisual();
+            updateShieldVisual();
+        }
+
+        /* =========================================================
+           9. PARTICLE SPAWNER & ANIMATION LOOP
+           ========================================================= */
+        const particles = [];
+        let spawnAccum = 0;
+        let detGlow = 0.25;
+        let lastTime = performance.now();
+
+        function spawnParticle() {
+            const info = RAD_DATA[state.rad];
+            const phys = computePhysics();
+            const mesh = new THREE.Mesh(
+                new THREE.SphereGeometry(info.radius, 12, 12),
+                new THREE.MeshStandardMaterial({ color: info.color, emissive: info.color, emissiveIntensity: 0.9 })
+            );
+            mesh.position.set(SOURCE_X + 0.9, BEAM_Y + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6);
+            scene.add(mesh);
+            particles.push({
+                mesh,
+                vx: info.speed * (0.85 + Math.random() * 0.25),
+                vy: (Math.random() - 0.5) * 0.004,
+                vz: (Math.random() - 0.5) * 0.004,
+                willPass: Math.random() < phys.trans,
+                stopped: false,
+                scattered: false
+            });
+        }
+
+        function animate(now) {
+            requestAnimationFrame(animate);
+            const dt = Math.min(0.05, (now - lastTime) / 1000);
+            lastTime = now;
+            controls.update();
+
+            if (!state.paused) {
+                spawnAccum += dt * state.rate;
+                while (spawnAccum >= 1) {
+                    spawnParticle();
+                    spawnAccum -= 1;
+                }
+
+                const info = RAD_DATA[state.rad];
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    if (!p.stopped) {
+                        // Lorentz Force inside field zone (x: -4 to 0)
+                        if (info.charge !== 0 && p.mesh.position.x > FIELD_X - 2.2 && p.mesh.position.x < FIELD_X + 2.2) {
+                            const qm = info.charge / info.mass;
+                            p.vy += qm * state.eField * 0.00018;
+                            // Right-Hand Rule: v (+X) × B (+Y) = +Z
+                            p.vz += qm * (p.vx * state.bField) * 0.0045;
+                        }
+
+                        p.mesh.position.x += p.vx;
+                        p.mesh.position.y += p.vy;
+                        p.mesh.position.z += p.vz;
+
+                        // Ambient Atomic Ionization
+                        for (let a = 0; a < gasAtoms.length; a++) {
+                            const ga = gasAtoms[a];
+                            if (ga.excited <= 0.1 && ga.g.position.distanceToSquared(p.mesh.position) < 0.72) {
+                                ga.excited = 1.0;
+                                spawnSpark(ga.g.position);
+                            }
+                        }
+
+                        // Special Target Interactions
+                        if (Math.abs(p.mesh.position.x - SHIELD_X) < 0.25) {
+                            if (state.target === 'gold' && state.rad === 'alpha' && !p.scattered && Math.random() < 0.3) {
+                                p.scattered = true;
+                                const ang = (Math.random() > 0.5 ? 1 : -1) * (0.4 + Math.random() * 1.1);
+                                p.vy += Math.sin(ang) * 0.14;
+                                p.vz += (Math.random() - 0.5) * 0.12;
+                                p.vx *= 0.65;
+                            } else if (state.target === 'silicon') {
+                                state.siCurrentNa = Math.min(999, state.siCurrentNa + 5.2);
+                            } else if (state.target === 'scint') {
+                                state.scintGlow = Math.min(1.8, state.scintGlow + 0.38);
+                            } else if (state.target === 'shield' && !p.willPass && state.shield !== 'none') {
+                                p.stopped = true;
+                            }
+                        }
+
+                        // Detector Hit
+                        if (p.mesh.position.x >= DET_X - 0.5) {
+                            state.totalHits++;
+                            state.hitTimes.push(now);
+                            detGlow = 1.6;
+                            scene.remove(p.mesh);
+                            particles.splice(i, 1);
+                            continue;
+                        }
+                    } else {
+                        p.mesh.scale.multiplyScalar(0.88);
+                        if (p.mesh.scale.x < 0.1) {
+                            scene.remove(p.mesh);
+                            particles.splice(i, 1);
+                            continue;
+                        }
+                    }
+
+                    if (Math.abs(p.mesh.position.y) > 8 || Math.abs(p.mesh.position.z) > 9 || p.mesh.position.x > 12) {
+                        scene.remove(p.mesh);
+                        particles.splice(i, 1);
+                    }
+                }
+
+                // Fade gas atom excitation
+                gasAtoms.forEach(ga => {
+                    if (ga.excited > 0) {
+                        ga.excited = Math.max(0, ga.excited - dt * 2.2);
+                        ga.nMat.color.setHex(ga.excited > 0.1 ? 0xf59e0b : 0x38bdf8);
+                        ga.nMat.opacity = 0.32 + ga.excited * 0.68;
+                        ga.sMat.color.setHex(ga.excited > 0.1 ? 0xf43f5e : 0x64748b);
+                        ga.sMat.opacity = 0.25 + ga.excited * 0.65;
+                    }
+                });
+
+                // Update ionization sparks
+                for (let s = ionSparks.length - 1; s >= 0; s--) {
+                    const sp = ionSparks[s];
+                    sp.m.position.x += sp.vx;
+                    sp.m.position.y += sp.vy;
+                    sp.m.position.z += sp.vz;
+                    sp.life -= dt * 2.3;
+                    sp.m.material.opacity = Math.max(0, sp.life);
+                    if (sp.life <= 0) {
+                        scene.remove(sp.m);
+                        ionSparks.splice(s, 1);
+                    }
+                }
+
+                // HV Spark-Gap Plasma Arc
+                if (state.hvEnabled) {
+                    const phys = computePhysics();
+                    const active = phys.hv.spontaneous || phys.hv.radTriggered;
+                    arcLine.visible = active;
+                    if (active) {
+                        const pos = arcLine.geometry.attributes.position;
+                        const hg = state.hvGapCm * 0.45 + 0.08;
+                        for (let k = 0; k < 15; k++) {
+                            const t = k / 14;
+                            const y = -hg + t * 2 * hg;
+                            const j = (k === 0 || k === 14) ? 0 : (Math.random() - 0.5) * 0.42;
+                            pos.setXYZ(k, j, y, (k === 0 || k === 14) ? 0 : (Math.random() - 0.5) * 0.32);
+                        }
+                        pos.needsUpdate = true;
+                        arcLight.intensity = 1.6 + Math.random() * 2.0;
+                    } else {
+                        arcLight.intensity = 0;
+                    }
+                }
+
+                // Target readouts
+                state.siCurrentNa = Math.max(0, state.siCurrentNa - dt * 16);
+                state.scintGlow = Math.max(0, state.scintGlow - dt * 2.8);
+                detGlow = Math.max(0.25, detGlow - dt * 3.5);
+                detScreenMat.emissiveIntensity = detGlow;
+
+                if (state.target === 'scint') {
+                    shieldMat.emissive.setHex(0x10b981);
+                    shieldMat.emissiveIntensity = state.scintGlow;
+                    document.getElementById('tel-target-mode').textContent = 'Scintillator';
+                    document.getElementById('tel-target-signal').textContent = `Flash: ${(state.scintGlow * 100).toFixed(0)}%`;
+                } else if (state.target === 'silicon') {
+                    shieldMat.emissiveIntensity = 0;
+                    document.getElementById('tel-target-mode').textContent = 'Si PIN Diode';
+                    document.getElementById('tel-target-signal').textContent = `I = ${state.siCurrentNa.toFixed(1)} nA`;
+                } else if (state.target === 'gold') {
+                    shieldMat.emissiveIntensity = 0;
+                    document.getElementById('tel-target-mode').textContent = 'Gold Foil';
+                    document.getElementById('tel-target-signal').textContent = 'Rutherford';
+                } else if (state.target === 'cherenkov') {
+                    shieldMat.emissiveIntensity = 0;
+                    document.getElementById('tel-target-mode').textContent = 'Water/Tissue';
+                    document.getElementById('tel-target-signal').textContent = cherenkovCone.visible ? 'Cherenkov ON' : 'Below Threshold';
+                } else {
+                    shieldMat.emissiveIntensity = 0;
+                    document.getElementById('tel-target-mode').textContent = state.target === 'air' ? 'Air / Gas' : 'Shielding';
+                    document.getElementById('tel-target-signal').textContent = '—';
+                }
+
+                // Update CPS readout
+                state.hitTimes = state.hitTimes.filter(t => now - t < 1000);
+                document.getElementById('tel-hits').innerHTML = `${state.totalHits} hits (<span id="tel-cps">${state.hitTimes.length}</span> CPS)`;
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        /* =========================================================
+           10. EVENT LISTENERS
+           ========================================================= */
+        document.querySelectorAll('.rad-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.rad-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                state.rad = btn.dataset.rad;
+                const info = RAD_DATA[state.rad];
+                const es = document.getElementById('slider-energy');
+                es.min = info.minE; es.max = info.maxE; es.value = info.defE;
+                state.energy = info.defE;
+                updateUI();
+            });
+        });
+
+        document.getElementById('slider-energy').addEventListener('input', e => { state.energy = parseFloat(e.target.value); updateUI(); });
+        document.getElementById('slider-rate').addEventListener('input', e => { state.rate = parseInt(e.target.value, 10); updateUI(); });
+        document.getElementById('slider-efield').addEventListener('input', e => { state.eField = parseFloat(e.target.value); updateUI(); });
+        document.getElementById('slider-bfield').addEventListener('input', e => { state.bField = parseFloat(e.target.value); updateUI(); });
+        document.getElementById('btn-zero-eb').addEventListener('click', () => {
+            state.eField = 0; state.bField = 0;
+            document.getElementById('slider-efield').value = 0;
+            document.getElementById('slider-bfield').value = 0;
+            updateUI();
+        });
+        document.getElementById('select-shield').addEventListener('change', e => { state.shield = e.target.value; updateUI(); });
+        document.getElementById('slider-thickness').addEventListener('input', e => { state.thickness = parseFloat(e.target.value); updateUI(); });
+        document.getElementById('select-target').addEventListener('change', e => { state.target = e.target.value; updateUI(); });
+        document.getElementById('toggle-hv').addEventListener('change', e => { state.hvEnabled = e.target.checked; updateUI(); });
+        document.getElementById('slider-hv-v').addEventListener('input', e => { state.hvVoltage = parseFloat(e.target.value); updateUI(); });
+        document.getElementById('slider-hv-d').addEventListener('input', e => { state.hvGapCm = parseFloat(e.target.value); updateUI(); });
+        document.getElementById('slider-hv-r').addEventListener('input', e => { state.hvDistCm = parseFloat(e.target.value); updateUI(); });
+
+        document.getElementById('btn-pause').addEventListener('click', () => {
+            state.paused = !state.paused;
+            document.getElementById('btn-pause').textContent = state.paused ? '▶ Resume' : '⏸ Pause';
+        });
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            particles.forEach(p => scene.remove(p.mesh));
+            particles.length = 0;
+            state.totalHits = 0;
+            state.hitTimes = [];
+            state.siCurrentNa = 0;
+            state.scintGlow = 0;
+            document.getElementById('tel-hits').innerHTML = `0 hits (<span id="tel-cps">0</span> CPS)`;
+        });
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        window.onload = () => {
+            updateUI();
+            requestAnimationFrame(animate);
+        };
+    </script>
+</body>
+</html>
